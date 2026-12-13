@@ -1,0 +1,14 @@
+{$DOMAIN} {
+	# Không bật encode: nén có thể giữ lại (buffer) luồng SSE
+	reverse_proxy app:3000 {
+		# Đẩy dữ liệu ngay, cần cho Server-Sent Events
+		flush_interval -1
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+}

@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# StudyLocket
 
-## Getting Started
+Mỗi ngày một ảnh chụp trực tiếp làm bằng chứng đã học tiếng Anh; cả nhóm (2–10 người) xem feed,
+lịch ảnh và streak. PWA tự host bằng Docker Compose (Next.js + Postgres + Caddy).
 
-First, run the development server:
+## Chạy trên máy
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local        # sửa DATABASE_URL thành localhost, UPLOAD_DIR=./.data/uploads
+npm install
+npm run db:up                     # Postgres 16 trong Docker, cổng 127.0.0.1:5432
+npm run dev                       # migration tự chạy khi khởi động
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`.env.local` tối thiểu khi dev:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+DATABASE_URL=postgres://locken:locken@localhost:5432/locken
+BETTER_AUTH_SECRET=<chuỗi ngẫu nhiên>
+BETTER_AUTH_URL=http://localhost:3000
+UPLOAD_DIR=./.data/uploads
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Camera trên điện thoại cần HTTPS: dùng `cloudflared tunnel --url http://localhost:3000` (hoặc ngrok)
+và đặt `BETTER_AUTH_URL` thành URL của tunnel; hoặc deploy thẳng lên server.
 
-## Learn More
+Test streak: `npm test` (dùng database `locken_test`, tự tạo và migrate).
 
-To learn more about Next.js, take a look at the following resources:
+## Deploy lên VPS (Ubuntu)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Cài Docker + Docker Compose, mở cổng 80 và 443, trỏ tên miền (bản ghi A) về IP server.
+2. ```bash
+   git clone <repo> /opt/locken && cd /opt/locken
+   cp .env.example .env && nano .env     # DOMAIN, mật khẩu Postgres, BETTER_AUTH_SECRET, BETTER_AUTH_URL
+   ./deploy.sh
+   ```
+   `BETTER_AUTH_SECRET`: `openssl rand -base64 32`. Mật khẩu trong `DATABASE_URL` phải khớp `POSTGRES_PASSWORD`.
+3. Mở `https://DOMAIN` trên điện thoại. Caddy tự cấp SSL.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Lần sau cập nhật: `./deploy.sh` (git pull + build lại).
 
-## Deploy on Vercel
+## Backup
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+./scripts/backup.sh               # pg_dump gzip + tar ảnh vào ./backups, giữ 7 bản
+./scripts/restore.sh [STAMP]      # khôi phục (mặc định bản mới nhất), chạy được trên server trống
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Crontab (server để giờ UTC; 20:00 UTC = 03:00 giờ VN):
+
+```
+0 20 * * * cd /opt/locken && ./scripts/backup.sh >> /var/log/locken-backup.log 2>&1
+```
+
+Đặt `BACKUP_REMOTE=user@host:/duong/dan` trong `.env` để script rsync bản backup ra ngoài server.
+Thử `restore.sh` ít nhất một lần trước khi cần dùng thật.
+
+## Kiến trúc
+
+```
+Điện thoại (PWA) ──HTTPS──► caddy :443 ──► app :3000 (Next.js: UI + API + SSE)
+                                              ├── /data/uploads (volume ảnh)
+                                              └── db :5432 (Postgres 16, chỉ trong mạng Docker)
+```
+
+Xem [CLAUDE.md](CLAUDE.md) cho quy tắc code và bản đồ file.

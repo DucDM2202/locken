@@ -1,0 +1,16 @@
+# Chỉ chạy Postgres để dev trên máy: docker compose -f docker-compose.dev.yml up -d
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: locken
+      POSTGRES_PASSWORD: locken
+      POSTGRES_DB: locken
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+      - ./scripts/dev-init.sql:/docker-entrypoint-initdb.d/dev-init.sql:ro
+
+volumes:
+  pgdata_dev:
