@@ -1,28 +1,12 @@
 import type { NextConfig } from "next";
 
+// Server chỉ còn là backend API cho app điện thoại + vài trang công khai
 const nextConfig: NextConfig = {
   output: "standalone",
   serverExternalPackages: ["sharp"],
-  // Cho phép mở dev server qua tunnel HTTPS (để test camera trên điện thoại)
-  allowedDevOrigins: ["*.trycloudflare.com", "*.ngrok-free.app", "*.ngrok.app"],
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
-  async headers() {
-    return [
-      {
-        source: "/sw.js",
-        headers: [
-          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
-          { key: "Service-Worker-Allowed", value: "/" },
-        ],
-      },
-    ];
+  async rewrites() {
+    // Digital Asset Links: cho link mời https://<server>/join/... mở thẳng app Android
+    return [{ source: "/.well-known/assetlinks.json", destination: "/api/assetlinks" }];
   },
 };
 

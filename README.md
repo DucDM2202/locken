@@ -1,18 +1,28 @@
-# StudyLocket
+# Streakly
 
-Mỗi ngày một ảnh chụp trực tiếp làm bằng chứng đã học tiếng Anh; cả nhóm (2–10 người) xem feed,
-lịch ảnh và streak. PWA tự host bằng Docker Compose (Next.js + Postgres + Caddy).
+App điện thoại để 2–10 người mỗi ngày chụp một ảnh trực tiếp làm bằng chứng đã học;
+cả nhóm xem feed, lịch ảnh và streak.
 
-## Chạy trên máy
-
-```bash
-cp .env.example .env.local        # sửa DATABASE_URL thành localhost, UPLOAD_DIR=./.data/uploads
-npm install
-npm run db:up                     # Postgres 16 trong Docker, cổng 127.0.0.1:5432
-npm run dev                       # migration tự chạy khi khởi động
+```
+mobile/   app Android (Expo / React Native)  → xem mobile/README.md
+(gốc)     server: API + database + lưu ảnh, tự host bằng Docker Compose
 ```
 
-`.env.local` tối thiểu khi dev:
+```
+App điện thoại ──HTTPS──► caddy :443 ──► app :3000 (Next.js: API + SSE)
+                                           ├── /data/uploads (volume ảnh)
+                                           └── db :5432 (Postgres 16, chỉ trong mạng Docker)
+```
+
+## Chạy server trên máy
+
+```bash
+npm install
+npm run db:up                     # Postgres 16 trong Docker, cổng 127.0.0.1:5432
+npm run dev                       # http://localhost:3000, migration tự chạy khi khởi động
+```
+
+`.env.local` tối thiểu:
 
 ```
 DATABASE_URL=postgres://locken:locken@localhost:5432/locken
@@ -21,23 +31,31 @@ BETTER_AUTH_URL=http://localhost:3000
 UPLOAD_DIR=./.data/uploads
 ```
 
-Camera trên điện thoại cần HTTPS: dùng `cloudflared tunnel --url http://localhost:3000` (hoặc ngrok)
-và đặt `BETTER_AUTH_URL` thành URL của tunnel; hoặc deploy thẳng lên server.
+Test streak: `npm test` (database `locken_test`, tự tạo và migrate).
 
-Test streak: `npm test` (dùng database `locken_test`, tự tạo và migrate).
-
-## Deploy lên VPS (Ubuntu)
+## Deploy server lên VPS (Ubuntu)
 
 1. Cài Docker + Docker Compose, mở cổng 80 và 443, trỏ tên miền (bản ghi A) về IP server.
 2. ```bash
    git clone <repo> /opt/locken && cd /opt/locken
-   cp .env.example .env && nano .env     # DOMAIN, mật khẩu Postgres, BETTER_AUTH_SECRET, BETTER_AUTH_URL
+   cp .env.example .env && nano .env     # DOMAIN, mật khẩu Postgres, BETTER_AUTH_SECRET, BETTER_AUTH_URL, CONTACT_EMAIL
    ./deploy.sh
    ```
    `BETTER_AUTH_SECRET`: `openssl rand -base64 32`. Mật khẩu trong `DATABASE_URL` phải khớp `POSTGRES_PASSWORD`.
-3. Mở `https://DOMAIN` trên điện thoại. Caddy tự cấp SSL.
+3. Mở `https://DOMAIN` thấy trang giới thiệu là xong. Đặt `EXPO_PUBLIC_API_URL=https://DOMAIN` trong `mobile/.env` rồi build app.
 
-Lần sau cập nhật: `./deploy.sh` (git pull + build lại).
+Cập nhật: `./deploy.sh` (git pull + build lại).
+
+### VPS đã có nginx (dùng chung với site khác)
+
+Không chạy caddy; app mở ở `127.0.0.1:18010`, nginx + certbot lo HTTPS:
+
+1. Trong `.env`: `COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml` (bỏ caddy, xem file đó).
+2. Site nginx `server_name DOMAIN` → `proxy_pass http://127.0.0.1:18010`, kèm `proxy_buffering off` và
+   `proxy_read_timeout 1h` cho SSE; rồi `certbot --nginx -d DOMAIN`.
+3. `./deploy.sh` như trên.
+
+Chưa có tên miền thì dùng `<tên>.<IP-nối-bằng-gạch>.sslip.io` (tự trỏ về IP, certbot cấp SSL được).
 
 ## Backup
 
@@ -53,14 +71,5 @@ Crontab (server để giờ UTC; 20:00 UTC = 03:00 giờ VN):
 ```
 
 Đặt `BACKUP_REMOTE=user@host:/duong/dan` trong `.env` để script rsync bản backup ra ngoài server.
-Thử `restore.sh` ít nhất một lần trước khi cần dùng thật.
-
-## Kiến trúc
-
-```
-Điện thoại (PWA) ──HTTPS──► caddy :443 ──► app :3000 (Next.js: UI + API + SSE)
-                                              ├── /data/uploads (volume ảnh)
-                                              └── db :5432 (Postgres 16, chỉ trong mạng Docker)
-```
 
 Xem [CLAUDE.md](CLAUDE.md) cho quy tắc code và bản đồ file.

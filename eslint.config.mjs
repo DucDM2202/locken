@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // App mobile (Expo) có cấu hình lint/typecheck riêng
+    "mobile/**",
   ]),
 ]);
 

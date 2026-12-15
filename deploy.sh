@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 git pull --ff-only
-docker compose up -d --build
+# Build trước rồi mới thay container: app chỉ gián đoạn vài giây
+docker compose build
+docker compose up -d
 docker image prune -f
 docker compose ps

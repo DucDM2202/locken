@@ -16,7 +16,7 @@ export const POST = withErrors(
     const body = (await req.json().catch(() => ({}))) as { emoji?: string };
     const emoji = body.emoji ?? "";
     if (!(REACTION_EMOJIS as readonly string[]).includes(emoji)) {
-      throw new HttpError(400, "Emoji không hợp lệ");
+      throw new HttpError(400, "Invalid emoji");
     }
 
     const where = and(

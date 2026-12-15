@@ -17,14 +17,14 @@ export const GET = withErrors(
       .select({ photoPath: checkins.photoPath, thumbPath: checkins.thumbPath })
       .from(checkins)
       .where(eq(checkins.id, checkinId));
-    if (!row) throw new HttpError(404, "Không tìm thấy ảnh");
+    if (!row) throw new HttpError(404, "Photo not found");
 
     const rel = size === "thumb" ? row.thumbPath : row.photoPath;
     let file;
     try {
       file = await streamFile(rel);
     } catch {
-      throw new HttpError(404, "Không tìm thấy file ảnh");
+      throw new HttpError(404, "Photo file not found");
     }
     return new Response(file.stream, {
       headers: {

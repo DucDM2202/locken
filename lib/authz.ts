@@ -4,7 +4,6 @@
  */
 import { and, eq, sql } from "drizzle-orm";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { checkins, groupMembers } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -25,17 +24,10 @@ async function getSessionUser(): Promise<SessionUser | null> {
   return session?.user ?? null;
 }
 
-/** Cho API / server action: ném 401 nếu chưa đăng nhập. */
+/** Ném 401 nếu chưa đăng nhập (token Bearer của app, hoặc cookie). */
 export async function requireUser(): Promise<SessionUser> {
   const user = await getSessionUser();
-  if (!user) throw new HttpError(401, "Chưa đăng nhập");
-  return user;
-}
-
-/** Cho trang (server component): chuyển về /login nếu chưa đăng nhập. */
-export async function requirePageUser(next?: string): Promise<SessionUser> {
-  const user = await getSessionUser();
-  if (!user) redirect(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
+  if (!user) throw new HttpError(401, "Not signed in");
   return user;
 }
 
@@ -51,7 +43,7 @@ export async function isGroupMember(userId: string, groupId: string) {
 
 export async function assertGroupMember(userId: string, groupId: string) {
   if (!(await isGroupMember(userId, groupId))) {
-    throw new HttpError(403, "Bạn không ở trong nhóm này");
+    throw new HttpError(403, "You are not in this group");
   }
 }
 
@@ -79,7 +71,7 @@ export async function canViewCheckin(userId: string, checkinId: string) {
 export async function assertCanViewCheckin(userId: string, checkinId: string) {
   if (!(await canViewCheckin(userId, checkinId))) {
     // 403 cho cả trường hợp không tồn tại, để không lộ id nào có thật
-    throw new HttpError(403, "Không có quyền xem ảnh này");
+    throw new HttpError(403, "You can't view this photo");
   }
 }
 
@@ -95,7 +87,7 @@ export function withErrors<A extends unknown[]>(
         return Response.json({ error: e.message }, { status: e.status });
       }
       console.error(e);
-      return Response.json({ error: "Lỗi máy chủ" }, { status: 500 });
+      return Response.json({ error: "Server error" }, { status: 500 });
     }
   };
 }

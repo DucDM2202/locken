@@ -46,3 +46,9 @@ export async function streamFile(rel: string) {
   const stream = Readable.toWeb(createReadStream(/*turbopackIgnore: true*/ abs)) as ReadableStream;
   return { stream, size: stat.size, mtime: stat.mtime };
 }
+
+/** Xoá toàn bộ ảnh của một user (khi xoá tài khoản). */
+export async function deleteUserUploads(userId: string) {
+  if (!/^[A-Za-z0-9_-]+$/.test(userId)) throw new Error("userId không hợp lệ");
+  await fs.rm(resolveUpload(userId), { recursive: true, force: true });
+}

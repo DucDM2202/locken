@@ -1,59 +1,30 @@
-import Link from "next/link";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { groups } from "@/db/schema";
-import { Avatar } from "@/components/avatar";
-import { JoinByCodeForm } from "@/components/groups/forms";
-import { Shell } from "@/components/shell";
-import { buttonVariants } from "@/components/ui/button";
-import { requirePageUser } from "@/lib/authz";
+import type { Metadata } from "next";
+import { playStoreUrl } from "@/components/legal";
 import { normalizeInviteCode } from "@/lib/invite";
-import { getGroupMembers } from "@/lib/queries";
-import { cn } from "@/lib/utils";
 
+export const metadata: Metadata = { title: "Group invite · Streakly" };
+
+/**
+ * Link mời https://<server>/join/CODE. Máy đã cài app thì Android mở thẳng app (App Links);
+ * trang này chỉ hiện khi chưa cài. Không đọc database: không lộ gì về nhóm cho người lạ.
+ */
 export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
   const code = normalizeInviteCode((await params).code);
-  // Ai có link mời (đã đăng nhập) đều xem được tên nhóm và thành viên: đó là mục đích của link
-  const me = await requirePageUser(`/join/${code}`);
-  const [g] = await db.select().from(groups).where(eq(groups.inviteCode, code));
-
-  if (!g) {
-    return (
-      <Shell title="Link mời" back="/camera">
-        <p className="text-muted-foreground">Link mời không đúng hoặc nhóm đã bị xoá.</p>
-      </Shell>
-    );
-  }
-
-  const members = await getGroupMembers(g.id);
-  const already = members.some((m) => m.id === me.id);
-
+  const play = playStoreUrl();
   return (
-    <Shell title="Lời mời vào nhóm">
-      <div className="mb-6 text-center">
-        <div className="mb-2 text-5xl">📚</div>
-        <h2 className="text-2xl font-bold">{g.name}</h2>
-        <p className="text-sm text-muted-foreground">{members.length} thành viên</p>
-      </div>
-      <ul className="mb-8 space-y-2">
-        {members.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 rounded-xl bg-card px-3 py-2">
-            <Avatar name={m.name} id={m.id} />
-            <span className="flex-1">{m.name}</span>
-            {m.role === "owner" && <span className="text-xs text-muted-foreground">trưởng nhóm</span>}
-          </li>
-        ))}
-      </ul>
-      <div className="mt-auto">
-        {already ? (
-          <Link href={`/feed?g=${g.id}`} className={cn(buttonVariants(), "h-12 w-full rounded-xl text-base font-semibold")}>
-            Bạn đã ở trong nhóm, mở feed
-          </Link>
-        ) : (
-          <JoinByCodeForm defaultCode={code} />
-        )}
-      </div>
-    </Shell>
+    <main className="center">
+      <div className="logo">📚</div>
+      <h1>You&apos;re invited to a study group on Streakly</h1>
+      <p>Install Streakly, sign up, then open this link again (or enter the invite code in the app).</p>
+      <div className="code">{code}</div>
+      <a className="button" href={`streakly://join/${code}`}>
+        Open in the app
+      </a>
+      {play && (
+        <a className="button secondary" href={play}>
+          Get it on Google Play
+        </a>
+      )}
+    </main>
   );
 }
-

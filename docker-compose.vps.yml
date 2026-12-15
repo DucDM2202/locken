@@ -1,0 +1,10 @@
+# Dùng trên VPS đã có nginx giữ cổng 80/443 (chung với site khác): không chạy caddy,
+# app chỉ mở ở 127.0.0.1:18010 để nginx + certbot lo HTTPS (cổng 80xx bị dịch vụ khác chiếm).
+# Bật bằng cách đặt trong .env:  COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml
+# rồi `./deploy.sh` / `docker compose ...` như bình thường.
+services:
+  app:
+    ports:
+      - "127.0.0.1:18010:3000"
+  caddy:
+    profiles: ["caddy"]

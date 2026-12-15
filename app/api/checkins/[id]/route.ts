@@ -6,6 +6,6 @@ export const GET = withErrors(async (_req: Request, ctx: RouteContext<"/api/chec
   const { id } = await ctx.params;
   await assertCanViewCheckin(me.id, id);
   const item = await getCheckinItem(id, me.id);
-  if (!item) throw new HttpError(404, "Không tìm thấy");
+  if (!item) throw new HttpError(404, "Not found");
   return Response.json(item, { headers: { "Cache-Control": "no-store" } });
 });

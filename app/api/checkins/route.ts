@@ -14,22 +14,23 @@ export const POST = withErrors(async (req: Request) => {
   const me = await requireUser();
 
   const len = Number(req.headers.get("content-length") ?? 0);
-  if (len > MAX_BYTES + 64 * 1024) throw new HttpError(413, "Ảnh quá lớn (tối đa 8 MB)");
+  if (len > MAX_BYTES + 64 * 1024) throw new HttpError(413, "Photo is too large (max 8 MB)");
 
   let form: FormData;
   try {
     form = await req.formData();
   } catch {
-    throw new HttpError(400, "Dữ liệu gửi lên không hợp lệ");
+    throw new HttpError(400, "Invalid request data");
   }
 
   const photo = form.get("photo");
-  if (!(photo instanceof File) || photo.size === 0) throw new HttpError(400, "Thiếu ảnh");
-  if (photo.size > MAX_BYTES) throw new HttpError(413, "Ảnh quá lớn (tối đa 8 MB)");
-  if (!photo.type.startsWith("image/")) throw new HttpError(415, "Chỉ nhận file ảnh");
+  if (!(photo instanceof File) || photo.size === 0) throw new HttpError(400, "Photo is missing");
+  if (photo.size > MAX_BYTES) throw new HttpError(413, "Photo is too large (max 8 MB)");
+  // App native có thể gửi file không kèm MIME; sharp bên dưới vẫn từ chối mọi thứ không phải ảnh
+  if (photo.type && !photo.type.startsWith("image/")) throw new HttpError(415, "Only image files are accepted");
 
   const skill = String(form.get("skill") ?? "") as Skill;
-  if (!SKILLS.includes(skill)) throw new HttpError(400, "Chọn một kỹ năng");
+  if (!SKILLS.includes(skill)) throw new HttpError(400, "Pick a skill");
 
   const caption = String(form.get("caption") ?? "").trim().slice(0, 40) || null;
 
@@ -38,7 +39,7 @@ export const POST = withErrors(async (req: Request) => {
   if (minutesRaw !== null && minutesRaw !== "") {
     minutes = Number(minutesRaw);
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 300) {
-      throw new HttpError(400, "Số phút không hợp lệ");
+      throw new HttpError(400, "Invalid number of minutes");
     }
   }
 
@@ -51,7 +52,7 @@ export const POST = withErrors(async (req: Request) => {
     .from(checkins)
     .where(eq(checkins.id, id));
   if (existing) {
-    if (existing.userId !== me.id) throw new HttpError(409, "Trùng id");
+    if (existing.userId !== me.id) throw new HttpError(409, "Duplicate id");
     return Response.json({ id, duplicate: true });
   }
 
@@ -67,7 +68,7 @@ export const POST = withErrors(async (req: Request) => {
       try {
         files = await savePhoto(buf, me.id, today, id);
       } catch {
-        throw new HttpError(400, "Không đọc được ảnh");
+        throw new HttpError(400, "Could not read the photo");
       }
       await tx.insert(checkins).values({
         id,
@@ -93,12 +94,12 @@ export const POST = withErrors(async (req: Request) => {
 export const DELETE = withErrors(async (req: Request) => {
   const me = await requireUser();
   const id = new URL(req.url).searchParams.get("id") ?? "";
-  if (!isUuid(id)) throw new HttpError(400, "id không hợp lệ");
+  if (!isUuid(id)) throw new HttpError(400, "Invalid id");
   const [row] = await db
     .delete(checkins)
     .where(and(eq(checkins.id, id), eq(checkins.userId, me.id)))
     .returning({ photoPath: checkins.photoPath, thumbPath: checkins.thumbPath });
-  if (!row) throw new HttpError(403, "Chỉ xoá được ảnh của mình");
+  if (!row) throw new HttpError(403, "You can only delete your own photos");
   await deleteFiles(row.photoPath, row.thumbPath);
   return Response.json({ ok: true });
 });
