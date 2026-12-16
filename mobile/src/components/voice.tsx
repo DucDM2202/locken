@@ -1,3 +1,4 @@
+import { showAlert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import {
   RecordingPresets,
@@ -11,7 +12,7 @@ import {
   type RecordingOptions,
 } from "expo-audio";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { colors } from "@/lib/theme";
 
 export const MAX_VOICE_SECONDS = 60;
@@ -21,6 +22,8 @@ const VOICE_PRESET: RecordingOptions = {
   ...RecordingPresets.HIGH_QUALITY,
   numberOfChannels: 1,
   bitRate: 64000,
+  // Web (Safari iPhone): ghi AAC trong mp4 để server nhận (kiểm tra chữ ký ftyp), không dùng webm mặc định
+  web: { mimeType: "audio/mp4", bitsPerSecond: 64000 },
 };
 
 export type VoiceClip = { uri: string; seconds: number };
@@ -89,7 +92,7 @@ export function VoiceRecorder({ value, onChange, disabled }: { value: VoiceClip 
     try {
       const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert(
+        showAlert(
           "Microphone access is off",
           "Allow the microphone in Settings to record a voice note.",
           perm.canAskAgain ? undefined : [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }],
@@ -100,7 +103,7 @@ export function VoiceRecorder({ value, onChange, disabled }: { value: VoiceClip 
       await recorder.prepareToRecordAsync();
       recorder.record();
     } catch (e) {
-      Alert.alert("Couldn't start recording", String((e as Error)?.message ?? e));
+      showAlert("Couldn't start recording", String((e as Error)?.message ?? e));
     } finally {
       setStarting(false);
     }

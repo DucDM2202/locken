@@ -51,6 +51,7 @@ Bản release chỉ gọi được server **https** (Android chặn http). Chưa
 ```bash
 mobile/scripts/build-apk-docker.sh   # APK cho cả máy 32-bit (armeabi-v7a) và 64-bit → /root/android-build/Streakly.apk
 mobile/scripts/dev-server.sh         # Expo Go: Metro ở 127.0.0.1:8081, cần nginx + https trỏ vào (EXPO_PACKAGER_PROXY_URL)
+mobile/scripts/build-web-docker.sh   # Web app cho iPhone → /var/www/streakly-web/app (nginx phục vụ ở /app)
 ```
 
 Build lần đầu ~20 phút và ~8 GB đĩa (SDK, cache Gradle trong `ANDROID_BUILD_DIR`, mặc định `/root/android-build`).
@@ -104,3 +105,14 @@ ANDROID_CERT_SHA256=<SHA-256 khoá upload>,<SHA-256 khoá App signing trong Play
 npx tsc --noEmit
 npx expo-doctor     # cảnh báo "trùng react" là do web app ở thư mục cha; Metro chỉ dùng bản trong mobile/
 ```
+
+## Web app cho iPhone
+
+Không có tài khoản Apple Developer thì iPhone dùng bản web: cùng code, `npx expo export -p web` với
+`EXPO_BASE_URL=/app`, phục vụ tĩnh ở `https://<server>/app` (cùng origin với API: đăng nhập bằng cookie,
+ảnh/video/voice tải bằng cookie). Người dùng mở trong Safari → Chia sẻ → Thêm vào Màn hình chính, rồi
+đăng nhập trong app vừa thêm (không dùng chung phiên với tab Safari).
+
+Khác app native: không có nhắc học 21:00 (web không hẹn giờ thông báo, app không dùng push); camera và
+ghi âm dùng API trình duyệt (Safari iOS 15+ ghi mp4, server nhận); chọn ảnh đại diện không có bước cắt vuông.
+

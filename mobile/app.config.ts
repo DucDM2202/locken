@@ -91,6 +91,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-notifications",
     "./plugins/with-release-signing",
   ],
-  experiments: { typedRoutes: true },
+  // Web app cho iPhone (Safari → Thêm vào Màn hình chính), build bằng scripts/build-web-docker.sh.
+  // Chạy dưới https://<server>/app: EXPO_BASE_URL=/app chỉ đặt lúc export web (native không dùng).
+  web: {
+    bundler: "metro",
+    output: "single",
+    name: "Streakly",
+    shortName: "Streakly",
+    lang: "en",
+    themeColor: "#0b0b0b",
+    backgroundColor: "#0b0b0b",
+    description: "Daily study check-ins with your group.",
+    favicon: "./assets/favicon.png",
+  },
+  experiments: { typedRoutes: true, ...(process.env.EXPO_BASE_URL ? { baseUrl: process.env.EXPO_BASE_URL } : {}) },
   extra: { apiUrl },
 });

@@ -1,8 +1,9 @@
+import { showAlert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { openCheckin } from "@/components/feed-card";
@@ -63,7 +64,7 @@ export default function ChatScreen() {
       setText("");
       setReplyTo(null);
     } catch (e) {
-      Alert.alert("Couldn't send", errorMessage(e));
+      showAlert("Couldn't send", errorMessage(e));
     } finally {
       setSending(false);
     }

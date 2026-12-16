@@ -2,9 +2,12 @@
  * Nhắc học buổi tối bằng thông báo cục bộ (lên lịch ngay trên máy, không qua server, không cần FCM).
  * Lên lịch sẵn 21:00 cho 14 ngày tới, bỏ hôm nay nếu đã học; mỗi lần mở app / check-in thì xếp lại.
  */
+import { kv } from "./kv";
 import * as Notifications from "expo-notifications";
-import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+
+/** Bản web (reminders.web.ts) = false: màn Me ẩn phần nhắc học */
+export const REMINDERS_SUPPORTED = true;
 
 const PREF_KEY = "reminders"; // "off" = tắt; mặc định bật
 const ASKED_KEY = "remindersAsked";
@@ -13,7 +16,7 @@ const HOUR = 21;
 const DAYS_AHEAD = 14;
 
 export async function isReminderEnabled() {
-  return (await SecureStore.getItemAsync(PREF_KEY)) !== "off";
+  return (await kv.get(PREF_KEY)) !== "off";
 }
 
 async function hasPermission() {
@@ -23,7 +26,7 @@ async function hasPermission() {
 
 /** Hỏi quyền thông báo (Android 13+). Trả về đã được cho phép chưa. */
 export async function requestReminderPermission() {
-  await SecureStore.setItemAsync(ASKED_KEY, "1");
+  await kv.set(ASKED_KEY, "1");
   if (await hasPermission()) return true;
   const p = await Notifications.requestPermissionsAsync();
   return p.granted;
@@ -32,12 +35,12 @@ export async function requestReminderPermission() {
 /** Sau lần check-in đầu tiên: hỏi quyền một lần (lúc người dùng thấy rõ lợi ích nhất). */
 export async function askReminderPermissionOnce() {
   if (!(await isReminderEnabled())) return;
-  if (await SecureStore.getItemAsync(ASKED_KEY)) return;
+  if (await kv.get(ASKED_KEY)) return;
   await requestReminderPermission();
 }
 
 export async function setReminderEnabled(on: boolean) {
-  await SecureStore.setItemAsync(PREF_KEY, on ? "on" : "off");
+  await kv.set(PREF_KEY, on ? "on" : "off");
   if (!on) {
     await cancelReminders();
     return false;

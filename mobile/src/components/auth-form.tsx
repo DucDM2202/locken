@@ -1,4 +1,5 @@
 import { Link, router, useLocalSearchParams } from "expo-router";
+import { InstallHint } from "@/components/install-hint";
 import { useState } from "react";
 import { KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -44,6 +45,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             <Text style={styles.h1}>Streakly</Text>
             <Text style={styles.muted}>One photo a day, study together</Text>
           </View>
+          <InstallHint />
 
           {mode === "signup" && <Input label="Display name" value={name} onChangeText={setName} maxLength={30} autoComplete="name" />}
           <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />

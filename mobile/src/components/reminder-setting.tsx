@@ -1,5 +1,6 @@
+import { showAlert } from "@/lib/alert";
 import { useEffect, useState } from "react";
-import { Alert, Linking, Switch, Text, View } from "react-native";
+import { Linking, Switch, Text, View } from "react-native";
 import { isReminderEnabled, setReminderEnabled, syncReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
@@ -18,7 +19,7 @@ export function ReminderSetting() {
     setOn(next);
     const granted = await setReminderEnabled(next);
     if (next && !granted) {
-      Alert.alert("Notifications are off", "Allow notifications for Streakly in Settings to get reminders.", [
+      showAlert("Notifications are off", "Allow notifications for Streakly in Settings to get reminders.", [
         { text: "Cancel", style: "cancel" },
         { text: "Open Settings", onPress: () => Linking.openSettings() },
       ]);

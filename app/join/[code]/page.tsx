@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ApkButton, apkUrl, playStoreUrl } from "@/components/legal";
+import { ApkButton, apkUrl, IphoneButton, playStoreUrl, webAppUrl } from "@/components/legal";
 import { normalizeInviteCode } from "@/lib/invite";
 
 export const metadata: Metadata = { title: "Group invite · Streakly" };
@@ -12,11 +12,12 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
   const code = normalizeInviteCode((await params).code);
   const play = playStoreUrl();
   const apk = apkUrl();
+  const web = webAppUrl();
   return (
     <main className="center">
       <div className="logo">📚</div>
       <h1>You&apos;re invited to a study group on Streakly</h1>
-      <p>Install Streakly, sign up, then open this link again (or enter the invite code in the app).</p>
+      <p>Install Streakly, sign up, then open this link again (or enter the invite code below in the app).</p>
       <div className="code">{code}</div>
       <a className="button" href={`streakly://join/${code}`}>
         Open in the app
@@ -27,6 +28,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
         </a>
       )}
       {apk && <ApkButton href={apk} secondary />}
+      {web && <IphoneButton href={`${web}/join/${code}`} />}
     </main>
   );
 }

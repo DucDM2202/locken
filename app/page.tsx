@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { ApkButton, apkUrl, playStoreUrl } from "@/components/legal";
+import { ApkButton, apkUrl, IphoneButton, playStoreUrl, webAppUrl } from "@/components/legal";
 
 /** Trang chủ của server: chỉ giới thiệu và dẫn tới app. Mọi tính năng nằm trong app điện thoại. */
 export default async function Home() {
@@ -8,6 +8,7 @@ export default async function Home() {
   await connection();
   const play = playStoreUrl();
   const apk = apkUrl();
+  const web = webAppUrl();
   return (
     <main className="center">
       <div className="logo">📸</div>
@@ -19,6 +20,7 @@ export default async function Home() {
         </a>
       )}
       {apk && <ApkButton href={apk} secondary={!!play} />}
+      {web && <IphoneButton href={`${web}/`} />}
       <p className="small" style={{ marginTop: 40 }}>
         <Link href="/privacy">Privacy Policy</Link> · <Link href="/delete-account">Delete account</Link>
       </p>

@@ -1,9 +1,10 @@
-import { File } from "expo-file-system";
+import { showAlert } from "@/lib/alert";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { api, errorMessage } from "@/lib/api";
+import { appendFile } from "@/lib/upload";
 import { useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
 import { Avatar } from "./avatar";
@@ -21,17 +22,17 @@ export function AvatarEditor() {
   async function upload(uri: string) {
     setBusy(true);
     try {
-      // Ảnh đã cắt vuông: thu về 512px cho nhẹ (server còn cắt tiếp 256x256)
+      // Thu về rộng 512px cho nhẹ, giữ tỉ lệ (web không có bước cắt vuông; server tự cắt 256x256 ở giữa)
       const ctx = ImageManipulator.manipulate(uri);
-      ctx.resize({ width: 512, height: 512 });
+      ctx.resize({ width: 512 });
       const img = await ctx.renderAsync();
       const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
       const form = new FormData();
-      form.append("photo", new File(out.uri) as unknown as Blob);
+      await appendFile(form, "photo", out.uri, "avatar.jpg");
       await api("/api/me/avatar", { method: "POST", body: form });
       await refresh();
     } catch (e) {
-      Alert.alert("Couldn't update your picture", errorMessage(e));
+      showAlert("Couldn't update your picture", errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -42,7 +43,7 @@ export function AvatarEditor() {
     let res: ImagePicker.ImagePickerResult;
     if (source === "camera") {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) return Alert.alert("Camera access is off", "Allow the camera in Settings to take a picture.");
+      if (!perm.granted) return showAlert("Camera access is off", "Allow the camera in Settings to take a picture.");
       res = await ImagePicker.launchCameraAsync({ ...opts, cameraType: ImagePicker.CameraType.front });
     } else {
       res = await ImagePicker.launchImageLibraryAsync(opts);
@@ -51,7 +52,7 @@ export function AvatarEditor() {
   }
 
   function remove() {
-    Alert.alert("Remove your profile picture?", undefined, [
+    showAlert("Remove your profile picture?", undefined, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
@@ -62,7 +63,7 @@ export function AvatarEditor() {
             await api("/api/me/avatar", { method: "DELETE" });
             await refresh();
           } catch (e) {
-            Alert.alert("Couldn't remove", errorMessage(e));
+            showAlert("Couldn't remove", errorMessage(e));
           } finally {
             setBusy(false);
           }

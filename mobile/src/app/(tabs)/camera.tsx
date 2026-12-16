@@ -1,21 +1,22 @@
+import { showAlert } from "@/lib/alert";
+import { kv } from "@/lib/kv";
 import { Ionicons } from "@expo/vector-icons";
-import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraMode, type CameraType } from "expo-camera";
-import { File } from "expo-file-system";
+import { useCameraPermissions, useMicrophonePermissions, type CameraMode, type CameraType } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { router, useIsFocused } from "expo-router";
-import * as SecureStore from "expo-secure-store";
-import { createVideoPlayer } from "expo-video";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NudgeBanner } from "@/components/nudge-banner";
 import { Button, Center, Chip, styles } from "@/components/ui";
+import { LiveCamera } from "@/components/live-camera";
 import { LocalVideoPreview } from "@/components/video";
 import { VoiceRecorder, type VoiceClip } from "@/components/voice";
 import { api, errorMessage, newId } from "@/lib/api";
 import { askReminderPermissionOnce } from "@/lib/reminders";
+import { squareJpeg, videoPoster } from "@/lib/media";
+import { appendFile } from "@/lib/upload";
 import { useSession } from "@/lib/session";
 import { MINUTE_OPTIONS, SKILL_LABELS, SKILLS, type Skill } from "@/lib/skills";
 import { colors } from "@/lib/theme";
@@ -25,35 +26,13 @@ const MAX_VIDEO_SECONDS = 5;
 /** Ảnh vừa chụp; nếu quay video thì `uri` là ảnh bìa (khung hình đầu, cắt vuông) và `video` là file .mp4 */
 type Shot = { uri: string; id: string; video?: { uri: string; seconds: number } };
 
-/** Cắt vuông ở giữa và thu về 1080x1080 JPEG (khớp khung xem trước vuông). */
-async function squareJpeg(source: Parameters<typeof ImageManipulator.manipulate>[0], width: number, height: number) {
-  const side = Math.min(width, height);
-  const ctx = ImageManipulator.manipulate(source);
-  ctx.crop({ originX: (width - side) / 2, originY: (height - side) / 2, width: side, height: side });
-  ctx.resize({ width: 1080, height: 1080 });
-  const img = await ctx.renderAsync();
-  const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
-  return out.uri;
-}
-
-/** Ảnh bìa cho video: lấy khung hình đầu bằng expo-video. */
-async function videoPoster(uri: string) {
-  const player = createVideoPlayer(uri);
-  try {
-    const [thumb] = await player.generateThumbnailsAsync(0);
-    return await squareJpeg(thumb, thumb.width, thumb.height);
-  } finally {
-    player.release();
-  }
-}
-
 export default function CameraScreen() {
   const { me, refresh } = useSession();
   const [permission, requestPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const focused = useIsFocused();
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
-  const cameraRef = useRef<CameraView>(null);
+  const cameraRef = useRef<LiveCamera>(null);
 
   const [facing, setFacing] = useState<CameraType>("back");
   const [ready, setReady] = useState(false);
@@ -71,9 +50,9 @@ export default function CameraScreen() {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => setAppActive(s === "active"));
     (async () => {
-      const f = await SecureStore.getItemAsync("facing");
+      const f = await kv.get("facing");
       if (f === "front" || f === "back") setFacing(f);
-      const s = (await SecureStore.getItemAsync("lastSkill")) as Skill | null;
+      const s = (await kv.get("lastSkill")) as Skill | null;
       if (s && SKILLS.includes(s)) setSkill(s);
     })();
     return () => sub.remove();
@@ -83,7 +62,7 @@ export default function CameraScreen() {
     const next = facing === "back" ? "front" : "back";
     setReady(false);
     setFacing(next);
-    void SecureStore.setItemAsync("facing", next);
+    void kv.set("facing", next);
   }
 
   async function capture() {
@@ -94,7 +73,7 @@ export default function CameraScreen() {
       const pic = await cameraRef.current.takePictureAsync({ quality: 0.9, shutterSound: false });
       setShot({ uri: await squareJpeg(pic.uri, pic.width, pic.height), id: newId() });
     } catch (e) {
-      Alert.alert("Couldn't take photo", String((e as Error)?.message ?? e));
+      showAlert("Couldn't take photo", String((e as Error)?.message ?? e));
     } finally {
       setCapturing(false);
     }
@@ -111,7 +90,7 @@ export default function CameraScreen() {
     if (!micPermission?.granted) {
       const res = await requestMicPermission();
       if (!res.granted) {
-        Alert.alert(
+        showAlert(
           "Microphone needed for video",
           "Videos are recorded with sound. Allow the microphone in Settings, or switch back to Photo.",
           res.canAskAgain ? undefined : [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }],
@@ -129,11 +108,12 @@ export default function CameraScreen() {
       if (!res?.uri) throw new Error("No video was saved");
       const seconds = Math.min(MAX_VIDEO_SECONDS, Math.max(1, Math.round((Date.now() - t0) / 1000)));
       setCapturing(true);
-      const poster = await videoPoster(res.uri);
+      // Web: live-camera.web.tsx chụp sẵn ảnh bìa lúc bắt đầu quay
+      const poster = (res as { poster?: string }).poster ?? (await videoPoster(res.uri));
       setShot({ uri: poster, id: newId(), video: { uri: res.uri, seconds } });
       setVoice(null);
     } catch (e) {
-      Alert.alert("Couldn't record video", String((e as Error)?.message ?? e));
+      showAlert("Couldn't record video", String((e as Error)?.message ?? e));
     } finally {
       setRecording(false);
       setCapturing(false);
@@ -156,23 +136,23 @@ export default function CameraScreen() {
   async function send() {
     if (!shot || !skill || sending) return;
     setSending(true);
+    try {
     const form = new FormData();
     form.append("id", shot.id); // giữ id khi gửi lại để không bị trùng
-    form.append("photo", new File(shot.uri) as unknown as Blob);
+    await appendFile(form, "photo", shot.uri, "photo.jpg");
     form.append("skill", skill);
     if (caption.trim()) form.append("caption", caption.trim());
     if (minutes) form.append("minutes", String(minutes));
     if (shot.video) {
-      form.append("video", new File(shot.video.uri) as unknown as Blob);
+      await appendFile(form, "video", shot.video.uri, "video.mp4");
       form.append("videoSeconds", String(shot.video.seconds));
     } else if (voice) {
-      form.append("voice", new File(voice.uri) as unknown as Blob);
+      await appendFile(form, "voice", voice.uri, "voice.m4a");
       form.append("voiceSeconds", String(voice.seconds));
     }
-    try {
       await api("/api/checkins", { method: "POST", body: form });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      void SecureStore.setItemAsync("lastSkill", skill);
+      void kv.set("lastSkill", skill);
       setShot(null);
       setCaption("");
       setMinutes(null);
@@ -184,7 +164,7 @@ export default function CameraScreen() {
       void askReminderPermissionOnce();
     } catch (e) {
       setSending(false);
-      Alert.alert("Not sent yet", `${errorMessage(e)}\n\nYour ${shot.video ? "video" : "photo"} is still here. Tap Send to try again.`);
+      showAlert("Not sent yet", `${errorMessage(e)}\n\nYour ${shot.video ? "video" : "photo"} is still here. Tap Send to try again.`);
     }
   }
 
@@ -258,7 +238,7 @@ export default function CameraScreen() {
                 </View>
               </>
             ) : focused && appActive ? (
-              <CameraView
+              <LiveCamera
                 ref={cameraRef}
                 style={StyleSheet.absoluteFill}
                 facing={facing}
@@ -268,7 +248,7 @@ export default function CameraScreen() {
                 videoBitrate={2_500_000}
                 onRecordingProgress={(e) => setRecSeconds(e.duration)}
                 onCameraReady={() => setReady(true)}
-                onMountError={(e) => Alert.alert("Couldn't open the camera", e.message)}
+                onMountError={(e) => showAlert("Couldn't open the camera", e.message)}
               />
             ) : null}
             {recording && (
@@ -298,6 +278,7 @@ export default function CameraScreen() {
               <View style={s.controls}>
                 <View style={{ width: 48 }} />
                 <Pressable
+                  testID="shutter"
                   onPress={mode === "video" ? toggleRecording : capture}
                   disabled={!ready || capturing}
                   style={({ pressed }) => [s.shutter, pressed && { transform: [{ scale: 0.92 }] }, (!ready || capturing) && { opacity: 0.4 }]}

@@ -9,7 +9,12 @@ Repo gồm hai phần:
 - **Thư mục gốc = server (backend API)**: Next.js 16 chỉ dùng route handler, không còn giao diện web.
   Chỉ có vài trang công khai: `/` (giới thiệu), `/join/[code]` (link mời khi chưa cài app),
   `/privacy`, `/delete-account` (Google Play bắt buộc).
-- **`mobile/`** = app Android/iOS bằng Expo (xem mobile/AGENTS.md, mobile/README.md).
+- **`mobile/`** = app Android/iOS bằng Expo (xem mobile/AGENTS.md, mobile/README.md). Cùng code đó export
+  ra **web app cho iPhone** (Safari → Thêm vào Màn hình chính) ở `https://<server>/app`.
+  Phần khác nhau nằm trong file `*.web.ts(x)` (Metro tự chọn): `lib/kv` (localStorage), `lib/upload`,
+  `lib/alert` (confirm của trình duyệt), `lib/media`, `lib/reminders` (web: không có nhắc học),
+  `components/live-camera` (web: getUserMedia + MediaRecorder mp4), `components/install-hint`.
+  Không gọi thẳng `Alert.alert` / `SecureStore` / `new File(uri)`: dùng `showAlert`, `kv`, `appendFile`.
 
 Hosting: tự host trên 1 VPS bằng Docker Compose (app, db, caddy).
 Không dùng Supabase, Firebase hay dịch vụ backend bên ngoài.
@@ -60,6 +65,7 @@ realtime, Caddy cho HTTPS.
 ## Lệnh
 - Server: `npm run db:up` (Postgres dev trong Docker), `npm run dev`, `npm test`, `npm run lint`, `npm run typecheck`
 - App: `cd mobile && npx expo start`, `npm run build:apk`, `npm run build:aab`
-- Trên VPS (không có Node/SDK): `mobile/scripts/build-apk-docker.sh` (APK), `mobile/scripts/dev-server.sh` (Expo Go)
+- Trên VPS (không có Node/SDK): `mobile/scripts/build-apk-docker.sh` (APK → /download), `mobile/scripts/build-web-docker.sh`
+  (web app → /app), `mobile/scripts/dev-server.sh` (Expo Go)
 - VPS dùng chung nginx: `COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml` trong `.env` (không chạy caddy)
 - `npm run clean` (gốc) / `cd mobile && npm run clean` — xoá file build (tạo lại được) khi thư mục quá nặng

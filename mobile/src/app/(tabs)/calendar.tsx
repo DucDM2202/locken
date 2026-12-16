@@ -1,7 +1,8 @@
+import { showAlert } from "@/lib/alert";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { openChat, openCheckin, SkillBadge } from "@/components/feed-card";
@@ -64,7 +65,7 @@ export default function CalendarScreen() {
       await api(`/api/groups/${gid}/nudges`, { method: "POST", json: { toUserId: m.id } });
     } catch (e) {
       setData((d) => (d ? { ...d, members: d.members.map((x) => (x.id === m.id ? { ...x, nudgedByMe: false } : x)) } : d));
-      Alert.alert("Couldn't nudge", errorMessage(e));
+      showAlert("Couldn't nudge", errorMessage(e));
       void load();
     }
   }

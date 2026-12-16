@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import { kv } from "./kv";
 import { API_URL } from "./config";
 import type { Skill } from "./skills";
 
@@ -6,13 +6,13 @@ const TOKEN_KEY = "session_token";
 let token: string | null = null;
 
 export async function loadToken() {
-  token = await SecureStore.getItemAsync(TOKEN_KEY);
+  token = await kv.get(TOKEN_KEY);
   return token;
 }
 export async function saveToken(t: string | null) {
   token = t;
-  if (t) await SecureStore.setItemAsync(TOKEN_KEY, t);
-  else await SecureStore.deleteItemAsync(TOKEN_KEY);
+  if (t) await kv.set(TOKEN_KEY, t);
+  else await kv.remove(TOKEN_KEY);
 }
 export const getToken = () => token;
 export const authHeaders = (): Record<string, string> =>

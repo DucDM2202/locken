@@ -1,7 +1,8 @@
+import { showAlert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { FeedCard, openChat } from "@/components/feed-card";
@@ -72,14 +73,14 @@ export default function CheckinScreen() {
       setText("");
       setItem((it) => (it ? { ...it, commentCount: data.comments.length } : it));
     } catch (e) {
-      Alert.alert("Couldn't post comment", errorMessage(e));
+      showAlert("Couldn't post comment", errorMessage(e));
     } finally {
       setSending(false);
     }
   }
 
   function askDelete(c: CommentItem) {
-    Alert.alert("Delete this comment?", undefined, [
+    showAlert("Delete this comment?", undefined, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -89,7 +90,7 @@ export default function CheckinScreen() {
             await api(`/api/comments/${c.id}`, { method: "DELETE" });
             setComments((list) => list.filter((x) => x.id !== c.id));
           } catch (e) {
-            Alert.alert("Couldn't delete", errorMessage(e));
+            showAlert("Couldn't delete", errorMessage(e));
           }
         },
       },

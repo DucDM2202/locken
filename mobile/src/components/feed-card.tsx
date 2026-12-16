@@ -1,7 +1,8 @@
+import { showAlert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api, authHeaders, errorMessage, voiceUrl, type FeedItem, type ReactionSummary } from "@/lib/api";
 import { relativeTime } from "@/lib/dates";
 import { REACTION_EMOJIS, SKILL_LABELS } from "@/lib/skills";
@@ -64,12 +65,12 @@ export function FeedCard({
       onChange({ ...item, reactions: data.reactions });
     } catch (e) {
       onChange({ ...item, reactions: before });
-      Alert.alert("Couldn't send reaction", errorMessage(e));
+      showAlert("Couldn't send reaction", errorMessage(e));
     }
   }
 
   function askDelete() {
-    Alert.alert("Delete this check-in?", "The photo will be removed from every group.", [
+    showAlert("Delete this check-in?", "The photo will be removed from every group.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -79,7 +80,7 @@ export function FeedCard({
             await api(`/api/checkins?id=${item.id}`, { method: "DELETE" });
             onDeleted();
           } catch (e) {
-            Alert.alert("Couldn't delete", errorMessage(e));
+            showAlert("Couldn't delete", errorMessage(e));
           }
         },
       },

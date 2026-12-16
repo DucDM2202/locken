@@ -1,11 +1,13 @@
+import { showAlert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, Share, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Share, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { AvatarEditor } from "@/components/avatar-editor";
 import { ReminderSetting } from "@/components/reminder-setting";
+import { REMINDERS_SUPPORTED } from "@/lib/reminders";
 import { Button, ErrorText, Input, styles } from "@/components/ui";
 import { api, errorMessage, saveToken, type Group } from "@/lib/api";
 import { API_URL } from "@/lib/config";
@@ -28,7 +30,7 @@ export default function MeScreen() {
       await api("/api/me", { method: "PATCH", json: { name } });
       await refresh();
     } catch (e) {
-      Alert.alert("Couldn't save", errorMessage(e));
+      showAlert("Couldn't save", errorMessage(e));
     } finally {
       setSavingName(false);
     }
@@ -40,7 +42,7 @@ export default function MeScreen() {
   }
 
   function leave(g: Group) {
-    Alert.alert(`Leave "${g.name}"?`, undefined, [
+    showAlert(`Leave "${g.name}"?`, undefined, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Leave group",
@@ -50,7 +52,7 @@ export default function MeScreen() {
             await api(`/api/groups/${g.id}/membership`, { method: "DELETE" });
             await refresh();
           } catch (e) {
-            Alert.alert("Couldn't leave the group", errorMessage(e));
+            showAlert("Couldn't leave the group", errorMessage(e));
           }
         },
       },
@@ -118,10 +120,13 @@ export default function MeScreen() {
           <Button title="Save" variant="secondary" onPress={saveName} loading={savingName} disabled={!name.trim() || name === me.user.name} />
         </View>
 
-        <View style={{ gap: 10 }}>
-          <Text style={styles.h2}>Notifications</Text>
-          <ReminderSetting />
-        </View>
+        {/* Web app (iPhone) không có thông báo hẹn giờ */}
+        {REMINDERS_SUPPORTED && (
+          <View style={{ gap: 10 }}>
+            <Text style={styles.h2}>Notifications</Text>
+            <ReminderSetting />
+          </View>
+        )}
 
         <View style={{ gap: 8 }}>
           <Button title="Sign out" variant="ghost" onPress={() => void signOut()} />

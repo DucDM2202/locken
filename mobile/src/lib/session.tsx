@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import { kv } from "./kv";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
 import { api, authRequest, loadToken, saveToken, setUnauthorizedHandler, type Group, type Me } from "./api";
@@ -43,7 +43,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setUnauthorizedHandler(() => void clear());
     (async () => {
-      const [t, g] = await Promise.all([loadToken(), SecureStore.getItemAsync(GROUP_KEY)]);
+      const [t, g] = await Promise.all([loadToken(), kv.get(GROUP_KEY)]);
       setGroupIdState(g);
       if (t) {
         try {
@@ -72,7 +72,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const setGroupId = useCallback((id: string) => {
     setGroupIdState(id);
-    void SecureStore.setItemAsync(GROUP_KEY, id);
+    void kv.set(GROUP_KEY, id);
   }, []);
 
   const value = useMemo<Session>(() => {
