@@ -31,6 +31,9 @@ function RootStack() {
       <Stack.Protected guard={loggedIn}>
         <Stack.Protected guard={hasGroup}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="checkin/[id]" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="messages/index" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="messages/[userId]" options={{ animation: "slide_from_right" }} />
         </Stack.Protected>
         <Stack.Screen name="groups/new" />
       </Stack.Protected>

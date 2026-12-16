@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { playStoreUrl } from "@/components/legal";
+import { ApkButton, apkUrl, playStoreUrl } from "@/components/legal";
 import { normalizeInviteCode } from "@/lib/invite";
 
 export const metadata: Metadata = { title: "Group invite · Streakly" };
@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: "Group invite · Streakly" };
 export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
   const code = normalizeInviteCode((await params).code);
   const play = playStoreUrl();
+  const apk = apkUrl();
   return (
     <main className="center">
       <div className="logo">📚</div>
@@ -25,6 +26,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
           Get it on Google Play
         </a>
       )}
+      {apk && <ApkButton href={apk} secondary />}
     </main>
   );
 }

@@ -47,6 +47,19 @@ export async function assertGroupMember(userId: string, groupId: string) {
   }
 }
 
+/** Hai người có chung ít nhất một nhóm không (hoặc là cùng một người). */
+export async function sharesGroup(a: string, b: string) {
+  if (a === b) return true;
+  const rows = await db.execute<{ ok: boolean }>(sql`
+    select exists (
+      select 1 from ${groupMembers} x
+      join ${groupMembers} y on y.group_id = x.group_id
+      where x.user_id = ${a} and y.user_id = ${b}
+    ) as ok
+  `);
+  return Boolean(rows[0]?.ok);
+}
+
 /** Xem được check-in khi người xem và người chụp có chung ít nhất một nhóm (hoặc là chính mình). */
 export async function canViewCheckin(userId: string, checkinId: string) {
   if (!isUuid(checkinId)) return false;

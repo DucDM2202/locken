@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { checkins, SKILLS, type Skill } from "@/db/schema";
 import { HttpError, isUuid, requireUser, withErrors } from "@/lib/authz";
 import { publishToUserGroups } from "@/lib/events";
-import { deleteFiles, savePhoto } from "@/lib/storage";
+import { deleteFiles, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS, MAX_VOICE_BYTES, savePhoto, saveVideo, saveVoice } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -14,7 +14,8 @@ export const POST = withErrors(async (req: Request) => {
   const me = await requireUser();
 
   const len = Number(req.headers.get("content-length") ?? 0);
-  if (len > MAX_BYTES + 64 * 1024) throw new HttpError(413, "Photo is too large (max 8 MB)");
+  // Một check-in có voice note HOẶC video (không cả hai), cộng ảnh (với video: ảnh bìa)
+  if (len > MAX_BYTES + Math.max(MAX_VOICE_BYTES, MAX_VIDEO_BYTES) + 64 * 1024) throw new HttpError(413, "Upload is too large");
 
   let form: FormData;
   try {
@@ -43,6 +44,29 @@ export const POST = withErrors(async (req: Request) => {
     }
   }
 
+  // Voice note (tuỳ chọn): file .m4a do app ghi, tối đa 60 giây
+  const voice = form.get("voice");
+  let voiceSeconds: number | null = null;
+  if (voice instanceof File && voice.size > 0) {
+    if (voice.size > MAX_VOICE_BYTES) throw new HttpError(413, "Voice note is too large");
+    // Không dựa vào MIME (Android có thể gửi application/octet-stream): saveVoice() kiểm tra chữ ký m4a
+    voiceSeconds = Math.round(Number(form.get("voiceSeconds")));
+    if (!Number.isInteger(voiceSeconds) || voiceSeconds < 1) voiceSeconds = 1;
+    voiceSeconds = Math.min(voiceSeconds, 60);
+  }
+
+  // Video ngắn (tuỳ chọn): .mp4 ≤ 5 giây, khi đó `photo` là ảnh bìa app cắt từ video
+  const video = form.get("video");
+  let videoSeconds: number | null = null;
+  if (video instanceof File && video.size > 0) {
+    if (voiceSeconds !== null) throw new HttpError(400, "A video already has sound, so it can't have a voice note too");
+    if (video.size > MAX_VIDEO_BYTES) throw new HttpError(413, "Video is too large");
+    // Như voice: không dựa vào MIME, saveVideo() kiểm tra chữ ký mp4
+    videoSeconds = Math.round(Number(form.get("videoSeconds")));
+    if (!Number.isInteger(videoSeconds) || videoSeconds < 1) videoSeconds = 1;
+    videoSeconds = Math.min(videoSeconds, MAX_VIDEO_SECONDS);
+  }
+
   // Client tự sinh id để bấm Gửi lại (khi mạng chập chờn) không tạo trùng check-in
   const clientId = String(form.get("id") ?? "");
   const id = isUuid(clientId) ? clientId.toLowerCase() : randomUUID();
@@ -57,7 +81,10 @@ export const POST = withErrors(async (req: Request) => {
   }
 
   const buf = Buffer.from(await photo.arrayBuffer());
-  let files: { photoPath: string; thumbPath: string } | null = null;
+  const voiceBuf = voiceSeconds !== null ? Buffer.from(await (voice as File).arrayBuffer()) : null;
+  const videoBuf = videoSeconds !== null ? Buffer.from(await (video as File).arrayBuffer()) : null;
+  type Saved = { photoPath: string; thumbPath: string; voicePath: string | null; videoPath: string | null };
+  let files: Saved | null = null;
 
   try {
     await db.transaction(async (tx) => {
@@ -66,9 +93,23 @@ export const POST = withErrors(async (req: Request) => {
         sql`select to_char((now() at time zone 'Asia/Ho_Chi_Minh')::date, 'YYYY-MM-DD') as today`,
       );
       try {
-        files = await savePhoto(buf, me.id, today, id);
+        files = { ...(await savePhoto(buf, me.id, today, id)), voicePath: null, videoPath: null };
       } catch {
         throw new HttpError(400, "Could not read the photo");
+      }
+      if (voiceBuf) {
+        try {
+          files.voicePath = await saveVoice(voiceBuf, me.id, today, id);
+        } catch {
+          throw new HttpError(400, "Could not read the voice note");
+        }
+      }
+      if (videoBuf) {
+        try {
+          files.videoPath = await saveVideo(videoBuf, me.id, today, id);
+        } catch {
+          throw new HttpError(400, "Could not read the video");
+        }
       }
       await tx.insert(checkins).values({
         id,
@@ -78,12 +119,16 @@ export const POST = withErrors(async (req: Request) => {
         caption,
         skill,
         minutes,
+        voicePath: files.voicePath,
+        voiceSeconds: files.voicePath ? voiceSeconds : null,
+        videoPath: files.videoPath,
+        videoSeconds: files.videoPath ? videoSeconds : null,
       });
     });
   } catch (e) {
     // Không để lại ảnh mồ côi
-    const f = files as { photoPath: string; thumbPath: string } | null;
-    if (f) await deleteFiles(f.photoPath, f.thumbPath);
+    const f = files as Saved | null;
+    if (f) await deleteFiles(f.photoPath, f.thumbPath, f.voicePath, f.videoPath);
     throw e;
   }
 
@@ -98,8 +143,13 @@ export const DELETE = withErrors(async (req: Request) => {
   const [row] = await db
     .delete(checkins)
     .where(and(eq(checkins.id, id), eq(checkins.userId, me.id)))
-    .returning({ photoPath: checkins.photoPath, thumbPath: checkins.thumbPath });
+    .returning({
+      photoPath: checkins.photoPath,
+      thumbPath: checkins.thumbPath,
+      voicePath: checkins.voicePath,
+      videoPath: checkins.videoPath,
+    });
   if (!row) throw new HttpError(403, "You can only delete your own photos");
-  await deleteFiles(row.photoPath, row.thumbPath);
+  await deleteFiles(row.photoPath, row.thumbPath, row.voicePath, row.videoPath);
   return Response.json({ ok: true });
 });

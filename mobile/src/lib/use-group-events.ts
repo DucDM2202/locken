@@ -7,6 +7,10 @@ import { API_URL } from "./config";
 type Handlers = {
   onCheckin?: (e: { checkinId: string; userId: string }) => void;
   onReaction?: (e: { checkinId: string }) => void;
+  onNudge?: (e: { fromUserId: string; fromName: string; toUserId: string }) => void;
+  onComment?: (e: { checkinId: string }) => void;
+  /** Tin nhắn riêng gửi cho tôi (server chỉ gửi qua kênh riêng của tôi) */
+  onMessage?: (e: { fromUserId: string; messageId: string }) => void;
   /** Kết nối lại sau khi rớt mạng / app quay lại từ nền: nên tải lại dữ liệu */
   onReconnect?: () => void;
 };
@@ -32,6 +36,9 @@ export function useGroupEvents(groupId: string | undefined, handlers: Handlers) 
           connectedOnce = true;
         } else if (event === "checkin") ref.current.onCheckin?.(JSON.parse(data));
         else if (event === "reaction") ref.current.onReaction?.(JSON.parse(data));
+        else if (event === "nudge") ref.current.onNudge?.(JSON.parse(data));
+        else if (event === "comment") ref.current.onComment?.(JSON.parse(data));
+        else if (event === "message") ref.current.onMessage?.(JSON.parse(data));
       } catch {}
     };
 

@@ -1,9 +1,12 @@
+import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import { FeedCard } from "@/components/feed-card";
 import { GroupPicker } from "@/components/group-picker";
+import { NudgeBanner } from "@/components/nudge-banner";
 import { Button, Center, styles } from "@/components/ui";
 import { api, errorMessage, type FeedItem, type FeedPage } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -11,7 +14,7 @@ import { colors } from "@/lib/theme";
 import { useGroupEvents } from "@/lib/use-group-events";
 
 export default function FeedScreen() {
-  const { me, group } = useSession();
+  const { me, group, refresh } = useSession();
   const [items, setItems] = useState<FeedItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,9 +71,22 @@ export default function FeedScreen() {
       const item = await api<FeedItem>(`/api/checkins/${checkinId}`).catch(() => null);
       if (item) upsert(item);
     },
+    onComment: async ({ checkinId }) => {
+      const item = await api<FeedItem>(`/api/checkins/${checkinId}`).catch(() => null);
+      if (item) setItems((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+    },
+    onMessage: () => {
+      void Haptics.selectionAsync();
+      void refresh(); // số tin chưa đọc
+    },
     onReaction: async ({ checkinId }) => {
       const item = await api<FeedItem>(`/api/checkins/${checkinId}`).catch(() => null);
       if (item) setItems((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+    },
+    onNudge: ({ toUserId }) => {
+      if (toUserId !== me?.user.id) return;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      void refresh();
     },
     onReconnect: loadFirst,
   });
@@ -94,8 +110,16 @@ export default function FeedScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-      <View style={{ height: 52, justifyContent: "center", paddingHorizontal: 16 }}>
+      <View style={{ height: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 }}>
         <GroupPicker />
+        <Pressable onPress={() => router.push("/messages")} hitSlop={10} style={{ padding: 4 }}>
+          <Ionicons name="chatbubbles-outline" size={24} color={colors.text} />
+          {(me?.unreadMessages ?? 0) > 0 && (
+            <View style={s.badge}>
+              <Text style={{ color: colors.primaryText, fontSize: 10, fontWeight: "800" }}>{me!.unreadMessages > 9 ? "9+" : me!.unreadMessages}</Text>
+            </View>
+          )}
+        </Pressable>
       </View>
       {loading ? (
         <Center>
@@ -132,6 +156,7 @@ export default function FeedScreen() {
               }}
             />
           }
+          ListHeaderComponent={me && !me.checkedToday && me.nudges.length > 0 ? <NudgeBanner /> : undefined}
           ListEmptyComponent={
             <Center>
               <Text style={{ fontSize: 44 }}>🌱</Text>
@@ -146,3 +171,18 @@ export default function FeedScreen() {
     </SafeAreaView>
   );
 }
+
+const s = StyleSheet.create({
+  badge: {
+    position: "absolute",
+    top: -2,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

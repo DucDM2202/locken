@@ -55,20 +55,27 @@ Không chạy caddy; app mở ở `127.0.0.1:18010`, nginx + certbot lo HTTPS:
    `proxy_read_timeout 1h` cho SSE; rồi `certbot --nginx -d DOMAIN`.
 3. `./deploy.sh` như trên.
 
+Phát APK trực tiếp (chưa lên Play): đặt file ở `/var/www/streakly-dl/Streakly.apk`, thêm vào nginx
+`location = /download { alias /var/www/streakly-dl/Streakly.apk; default_type application/vnd.android.package-archive; }`
+và `ANDROID_APK_URL=https://DOMAIN/download` trong `.env` (trang chủ và trang link mời hiện nút tải).
+
 Chưa có tên miền thì dùng `<tên>.<IP-nối-bằng-gạch>.sslip.io` (tự trỏ về IP, certbot cấp SSL được).
 
 ## Backup
 
 ```bash
-./scripts/backup.sh               # pg_dump gzip + tar ảnh vào ./backups, giữ 7 bản
+./scripts/backup.sh               # pg_dump gzip + tar ảnh/video vào ./backups, giữ 7 bản DB, 2 bản ảnh
 ./scripts/restore.sh [STAMP]      # khôi phục (mặc định bản mới nhất), chạy được trên server trống
 ```
 
-Crontab (server để giờ UTC; 20:00 UTC = 03:00 giờ VN):
+Chạy hằng đêm bằng crontab (`0 20 * * *` nếu server để giờ UTC = 03:00 giờ VN):
 
 ```
 0 20 * * * cd /opt/locken && ./scripts/backup.sh >> /var/log/locken-backup.log 2>&1
 ```
+
+hoặc systemd timer nếu máy không có cron (VPS hiện tại: `/etc/systemd/system/locken-backup.{service,timer}`,
+`OnCalendar=*-*-* 03:00:00`; xem `systemctl list-timers locken-backup.timer`).
 
 Đặt `BACKUP_REMOTE=user@host:/duong/dan` trong `.env` để script rsync bản backup ra ngoài server.
 

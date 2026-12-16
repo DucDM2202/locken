@@ -1,12 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
-import { api, errorMessage, type FeedItem, type ReactionSummary } from "@/lib/api";
+import { api, authHeaders, errorMessage, voiceUrl, type FeedItem, type ReactionSummary } from "@/lib/api";
 import { relativeTime } from "@/lib/dates";
 import { REACTION_EMOJIS, SKILL_LABELS } from "@/lib/skills";
 import { colors, radius } from "@/lib/theme";
 import { Avatar } from "./avatar";
 import { Photo } from "./photo";
+import { CheckinVideo } from "./video";
+import { VoicePlayer } from "./voice";
 
 export function SkillBadge({ skill, minutes }: { skill: FeedItem["skill"]; minutes: number | null }) {
   const s = SKILL_LABELS[skill];
@@ -20,16 +23,23 @@ export function SkillBadge({ skill, minutes }: { skill: FeedItem["skill"]; minut
   );
 }
 
+export const openCheckin = (id: string) => router.push({ pathname: "/checkin/[id]", params: { id } });
+export const openChat = (userId: string, checkinId?: string) =>
+  router.push({ pathname: "/messages/[userId]", params: checkinId ? { userId, checkinId } : { userId } });
+
 export function FeedCard({
   item,
   isMine,
   onChange,
   onDeleted,
+  detail = false,
 }: {
   item: FeedItem;
   isMine: boolean;
   onChange: (next: FeedItem) => void;
   onDeleted: () => void;
+  /** Đang ở màn chi tiết: không mở lồng màn chi tiết nữa */
+  detail?: boolean;
 }) {
   async function toggle(emoji: string) {
     void Haptics.selectionAsync();
@@ -79,7 +89,7 @@ export function FeedCard({
   return (
     <View style={{ gap: 8 }}>
       <View style={s_.header}>
-        <Avatar name={item.userName} id={item.userId} />
+        <Avatar name={item.userName} id={item.userId} avatar={item.userAvatar} />
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
             {item.userName}
@@ -94,14 +104,31 @@ export function FeedCard({
         )}
       </View>
 
-      <View>
-        <Photo id={item.id} style={{ width: "100%", aspectRatio: 1, borderRadius: radius.xl }} />
-        {item.caption ? (
-          <View style={s_.captionWrap} pointerEvents="none">
-            <Text style={s_.caption}>{item.caption}</Text>
-          </View>
-        ) : null}
-      </View>
+      {item.videoSeconds ? (
+        // Video: chạm để phát/dừng (vào màn chi tiết bằng nút bình luận)
+        <CheckinVideo id={item.id} seconds={item.videoSeconds} style={{ width: "100%", aspectRatio: 1, borderRadius: radius.xl }}>
+          {item.caption ? (
+            <View style={s_.captionWrap} pointerEvents="none">
+              <Text style={s_.caption}>{item.caption}</Text>
+            </View>
+          ) : null}
+        </CheckinVideo>
+      ) : (
+        <Pressable disabled={detail} onPress={() => openCheckin(item.id)}>
+          <Photo id={item.id} style={{ width: "100%", aspectRatio: 1, borderRadius: radius.xl }} />
+          {item.caption ? (
+            <View style={s_.captionWrap} pointerEvents="none">
+              <Text style={s_.caption}>{item.caption}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      )}
+
+      {item.voiceSeconds ? (
+        <View style={{ paddingHorizontal: 2 }}>
+          <VoicePlayer uri={voiceUrl(item.id)} headers={authHeaders()} seconds={item.voiceSeconds} />
+        </View>
+      ) : null}
 
       <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: 2 }}>
         {REACTION_EMOJIS.map((e) => {
@@ -122,6 +149,21 @@ export function FeedCard({
           );
         })}
       </View>
+
+      {!detail && (
+        <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 2 }}>
+          <Pressable onPress={() => openCheckin(item.id)} style={({ pressed }) => [s_.action, pressed && { opacity: 0.7 }]}>
+            <Ionicons name="chatbubble-outline" size={16} color={colors.text} />
+            <Text style={s_.actionText}>{item.commentCount > 0 ? `${item.commentCount}` : "Comment"}</Text>
+          </Pressable>
+          {!isMine && (
+            <Pressable onPress={() => openChat(item.userId, item.id)} style={({ pressed }) => [s_.action, pressed && { opacity: 0.7 }]}>
+              <Ionicons name="paper-plane-outline" size={16} color={colors.text} />
+              <Text style={s_.actionText}>Reply privately</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -141,6 +183,16 @@ const s_ = StyleSheet.create({
     maxWidth: "85%",
     textAlign: "center",
   },
+  action: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: "#26262699",
+  },
+  actionText: { color: colors.text, fontSize: 13, fontWeight: "600" },
   reaction: {
     flexDirection: "row",
     alignItems: "center",

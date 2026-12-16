@@ -5,4 +5,6 @@ export async function register() {
   const { runMigrations } = await import("./db/migrate");
   await runMigrations();
   console.log("[db] migrations up to date");
+  const { startVideoRetention } = await import("./lib/video-retention");
+  startVideoRetention();
 }

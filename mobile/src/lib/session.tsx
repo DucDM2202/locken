@@ -1,6 +1,8 @@
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { AppState } from "react-native";
 import { api, authRequest, loadToken, saveToken, setUnauthorizedHandler, type Group, type Me } from "./api";
+import { cancelReminders, syncReminders } from "./reminders";
 
 type Session = {
   ready: boolean;
@@ -33,6 +35,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clear = useCallback(async () => {
+    await cancelReminders();
     await saveToken(null);
     setMe(null);
   }, []);
@@ -52,6 +55,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setReady(true);
     })();
   }, [clear]);
+
+  // Quay lại app từ nền: cập nhật streak, lời chọc mới, trạng thái hôm nay
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active" && me) void refresh();
+    });
+    return () => sub.remove();
+  }, [me, refresh]);
+
+  // Nhắc học 21:00: xếp lại khi đăng nhập hoặc khi trạng thái "hôm nay đã học" đổi
+  const checkedToday = me?.checkedToday;
+  useEffect(() => {
+    if (checkedToday !== undefined) void syncReminders(checkedToday);
+  }, [checkedToday]);
 
   const setGroupId = useCallback((id: string) => {
     setGroupIdState(id);

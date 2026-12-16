@@ -28,13 +28,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: "./assets/android-icon-foreground.png",
       monochromeImage: "./assets/android-icon-monochrome.png",
     },
-    // App chỉ cần CAMERA + INTERNET. Chặn các quyền thư viện tự kéo vào: không đọc thư viện ảnh,
-    // không ghi âm, không dùng vân tay (Play sẽ hỏi lý do cho từng quyền này)
+    // App cần CAMERA, RECORD_AUDIO (voice note, tiếng video), POST_NOTIFICATIONS (nhắc học) + INTERNET. Chặn các quyền
+    // thư viện tự kéo vào: không đọc thư viện ảnh, không dùng vân tay (Play sẽ hỏi lý do cho từng quyền)
     blockedPermissions: [
-      "android.permission.RECORD_AUDIO",
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
       "android.permission.READ_MEDIA_IMAGES",
+      "android.permission.READ_MEDIA_VIDEO",
       "android.permission.SYSTEM_ALERT_WINDOW",
       "android.permission.USE_BIOMETRIC",
       "android.permission.USE_FINGERPRINT",
@@ -52,7 +52,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         ]
       : [],
   },
-  ios: { supportsTablet: false, bundleIdentifier: process.env.IOS_BUNDLE_ID ?? "app.streakly" },
+  ios: {
+    supportsTablet: false,
+    bundleIdentifier: process.env.IOS_BUNDLE_ID ?? "app.streakly",
+    buildNumber: process.env.IOS_BUILD_NUMBER ?? "1",
+    // Chỉ dùng HTTPS chuẩn của hệ thống: khai báo để App Store Connect không hỏi lại mỗi bản build
+    infoPlist: { ITSAppUsesNonExemptEncryption: false },
+  },
   plugins: [
     "expo-router",
     "expo-secure-store",
@@ -61,11 +67,28 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-camera",
       {
-        cameraPermission: "Streakly uses the camera so you can take a photo to check in your study.",
-        recordAudioAndroid: false,
+        cameraPermission: "Streakly uses the camera so you can take a photo or a short video to check in your study.",
+        microphonePermission: "Streakly records sound only while you record a voice note or a short video.",
+        recordAudioAndroid: true,
         barcodeScannerEnabled: false,
       },
     ],
+    [
+      "expo-audio",
+      {
+        microphonePermission: "Streakly uses the microphone only while you record a voice note for a check-in.",
+        // Voice note chỉ phát khi đang mở app: không cần foreground service (Play bắt giải trình)
+        enableBackgroundPlayback: false,
+        enableBackgroundRecording: false,
+      },
+    ],
+    // Phát video check-in (≤ 5 giây) khi đang mở app: không phát nền, không PiP
+    ["expo-video", { supportsBackgroundPlayback: false, supportsPictureInPicture: false }],
+    // Chỉ cho ảnh đại diện (bộ chọn ảnh hệ thống, không xin quyền đọc thư viện).
+    // KHÔNG đặt microphonePermission: false: plugin sẽ chặn RECORD_AUDIO, hỏng voice note.
+    ["expo-image-picker", { photosPermission: "Streakly lets you pick a profile picture from your photos." }],
+    // Chỉ dùng thông báo cục bộ (nhắc học 21:00), không push → không cần FCM/google-services.json
+    "expo-notifications",
     "./plugins/with-release-signing",
   ],
   experiments: { typedRoutes: true },

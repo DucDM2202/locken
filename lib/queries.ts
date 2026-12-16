@@ -1,7 +1,22 @@
 /** Truy vấn đọc dữ liệu. Nơi gọi phải kiểm tra quyền (lib/authz.ts) trước. */
-import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { checkins, groupMembers, groups, reactions, user, type Skill } from "@/db/schema";
+import { avatarKey } from "@/lib/storage";
+
+/**
+ * Điều kiện "người viết `col` hiện với người xem": chính là người xem, hoặc hai người chung nhóm.
+ * Dùng cho bình luận: không lộ tên người ở nhóm khác chỉ vì cùng xem được một ảnh.
+ */
+export const visibleAuthor = (viewerId: string, col: SQL) => sql`(
+  ${col} = ${viewerId} or exists (
+    select 1 from group_members x join group_members y on y.group_id = x.group_id
+    where x.user_id = ${viewerId} and y.user_id = ${col}
+  )
+)`;
+
+const commentCount = (viewerId: string) =>
+  sql<number>`(select count(*)::int from comments cm where cm.checkin_id = ${checkins.id} and ${visibleAuthor(viewerId, sql`cm.user_id`)})`;
 
 export async function getUserGroups(userId: string) {
   return db
@@ -20,11 +35,12 @@ export async function getUserGroups(userId: string) {
 
 export async function getGroupMembers(groupId: string) {
   return db
-    .select({ id: user.id, name: user.name, image: user.image, role: groupMembers.role })
+    .select({ id: user.id, name: user.name, avatarPath: user.avatarPath, role: groupMembers.role })
     .from(groupMembers)
     .innerJoin(user, eq(user.id, groupMembers.userId))
     .where(eq(groupMembers.groupId, groupId))
-    .orderBy(asc(groupMembers.joinedAt));
+    .orderBy(asc(groupMembers.joinedAt))
+    .then((rows) => rows.map(({ avatarPath, ...r }) => ({ ...r, avatar: avatarKey(avatarPath) })));
 }
 
 export type ReactionSummary = { emoji: string; count: number; mine: boolean };
@@ -33,12 +49,18 @@ export type FeedItem = {
   id: string;
   userId: string;
   userName: string;
+  /** Khoá avatar (null = chưa đặt ảnh) */
+  userAvatar: string | null;
   studyDate: string;
   caption: string | null;
   skill: Skill;
   minutes: number | null;
+  /** Có voice note thì là độ dài (giây), không thì null */
+  voiceSeconds: number | null;
+  videoSeconds: number | null;
   createdAt: string;
   reactions: ReactionSummary[];
+  commentCount: number;
 };
 
 export async function getReactionSummaries(checkinIds: string[], viewerId: string) {
@@ -85,11 +107,15 @@ export async function getGroupFeed(
       id: checkins.id,
       userId: checkins.userId,
       userName: user.name,
+      userAvatarPath: user.avatarPath,
       studyDate: checkins.studyDate,
       caption: checkins.caption,
       skill: checkins.skill,
       minutes: checkins.minutes,
+      voiceSeconds: checkins.voiceSeconds,
+      videoSeconds: checkins.videoSeconds,
       createdAt: checkins.createdAt,
+      commentCount: commentCount(viewerId),
     })
     .from(checkins)
     .innerJoin(user, eq(user.id, checkins.userId))
@@ -106,8 +132,9 @@ export async function getGroupFeed(
     page.map((r) => r.id),
     viewerId,
   );
-  const items: FeedItem[] = page.map((r) => ({
+  const items: FeedItem[] = page.map(({ userAvatarPath, ...r }) => ({
     ...r,
+    userAvatar: avatarKey(userAvatarPath),
     createdAt: r.createdAt.toISOString(),
     reactions: rx.get(r.id) ?? [],
   }));
@@ -123,18 +150,28 @@ export async function getCheckinItem(checkinId: string, viewerId: string) {
       id: checkins.id,
       userId: checkins.userId,
       userName: user.name,
+      userAvatarPath: user.avatarPath,
       studyDate: checkins.studyDate,
       caption: checkins.caption,
       skill: checkins.skill,
       minutes: checkins.minutes,
+      voiceSeconds: checkins.voiceSeconds,
+      videoSeconds: checkins.videoSeconds,
       createdAt: checkins.createdAt,
+      commentCount: commentCount(viewerId),
     })
     .from(checkins)
     .innerJoin(user, eq(user.id, checkins.userId))
     .where(eq(checkins.id, checkinId));
   if (!r) return null;
   const rx = await getReactionSummaries([r.id], viewerId);
-  return { ...r, createdAt: r.createdAt.toISOString(), reactions: rx.get(r.id) ?? [] } as FeedItem;
+  const { userAvatarPath, ...rest } = r;
+  return {
+    ...rest,
+    userAvatar: avatarKey(userAvatarPath),
+    createdAt: r.createdAt.toISOString(),
+    reactions: rx.get(r.id) ?? [],
+  } satisfies FeedItem;
 }
 
 export type CalendarCell = {
@@ -142,6 +179,8 @@ export type CalendarCell = {
   caption: string | null;
   skill: Skill;
   minutes: number | null;
+  voiceSeconds: number | null;
+  videoSeconds: number | null;
   createdAt: string;
 };
 
@@ -155,6 +194,8 @@ export async function getGroupCheckinsSince(groupId: string, fromDate: string) {
       caption: checkins.caption,
       skill: checkins.skill,
       minutes: checkins.minutes,
+      voiceSeconds: checkins.voiceSeconds,
+      videoSeconds: checkins.videoSeconds,
       createdAt: checkins.createdAt,
     })
     .from(checkins)

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Alert, Linking, Pressable, ScrollView, Share, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
+import { AvatarEditor } from "@/components/avatar-editor";
+import { ReminderSetting } from "@/components/reminder-setting";
 import { Button, ErrorText, Input, styles } from "@/components/ui";
 import { api, errorMessage, saveToken, type Group } from "@/lib/api";
 import { API_URL } from "@/lib/config";
@@ -72,7 +74,7 @@ export default function MeScreen() {
     <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 22 }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 }}>
-          <Avatar name={me.user.name} id={me.user.id} size={56} />
+          <Avatar name={me.user.name} id={me.user.id} avatar={me.user.avatar} size={56} />
           <View style={{ flex: 1 }}>
             <Text style={styles.h1} numberOfLines={1}>
               {me.user.name}
@@ -111,8 +113,14 @@ export default function MeScreen() {
 
         <View style={{ gap: 10 }}>
           <Text style={styles.h2}>Profile</Text>
+          <AvatarEditor />
           <Input label="Display name" value={name} onChangeText={setName} maxLength={30} />
           <Button title="Save" variant="secondary" onPress={saveName} loading={savingName} disabled={!name.trim() || name === me.user.name} />
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <Text style={styles.h2}>Notifications</Text>
+          <ReminderSetting />
         </View>
 
         <View style={{ gap: 8 }}>

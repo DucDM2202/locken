@@ -26,7 +26,7 @@ export default function DeleteAccountInfoPage() {
       <h2>What gets deleted</h2>
       <ul>
         <li>Your account: email, name, password, sessions</li>
-        <li>All of your photos, captions, check-ins and reactions</li>
+        <li>All of your photos, videos, voice notes, profile picture, captions, check-ins, comments, private messages, reactions and nudges</li>
         <li>Your membership in every group</li>
       </ul>
       <p>

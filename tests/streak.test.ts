@@ -4,7 +4,8 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
 import { checkins, groupMembers, groups, user } from "@/db/schema";
 import { addDays } from "@/lib/dates";
-import { getGroupStreak, getUserStreak } from "@/lib/streak";
+import { addDays as add, weekStart } from "@/lib/dates";
+import { countStreak, getGroupStreak, getUserStreak, getUserStreakInfo } from "@/lib/streak";
 
 const TODAY = "2026-12-13";
 const d = (n: number) => addDays(TODAY, -n);
@@ -50,10 +51,20 @@ afterAll(async () => {
 });
 
 describe("streak cá nhân", () => {
-  it("đếm các ngày liên tiếp tới hôm nay, dừng ở ngày bị bỏ", async () => {
+  it("đếm các ngày liên tiếp tới hôm nay, dừng ở 2 ngày bỏ liền", async () => {
     const a = await makeUser("A");
-    for (const n of [0, 1, 2, 4, 5]) await checkin(a, d(n));
+    for (const n of [0, 1, 2, 5, 6]) await checkin(a, d(n));
     expect(await getUserStreak(a, { today: TODAY })).toBe(3);
+  });
+
+  it("freeze: bỏ 1 ngày trong tuần vẫn giữ streak, ngày bỏ không được cộng", async () => {
+    const a = await makeUser("A");
+    // TODAY = CN 13/12; d3 = thứ Năm 10/12 bị bỏ, cùng tuần (thứ Hai 7/12)
+    for (const n of [0, 1, 2, 4, 5]) await checkin(a, d(n));
+    const info = await getUserStreakInfo(a, { today: TODAY });
+    expect(info.streak).toBe(5);
+    expect(info.frozen).toEqual([d(3)]);
+    expect(info.freezeUsedThisWeek).toBe(true);
   });
 
   it("hôm nay chưa học thì vẫn giữ streak tới hôm qua", async () => {
@@ -62,9 +73,15 @@ describe("streak cá nhân", () => {
     expect(await getUserStreak(a, { today: TODAY })).toBe(3);
   });
 
-  it("bỏ cả hôm qua thì streak về 0", async () => {
+  it("bỏ hôm qua (hôm nay chưa học): freeze giữ streak", async () => {
     const a = await makeUser("A");
     for (const n of [2, 3, 4]) await checkin(a, d(n));
+    expect(await getUserStreak(a, { today: TODAY })).toBe(3);
+  });
+
+  it("bỏ cả hôm qua lẫn hôm kia thì streak về 0", async () => {
+    const a = await makeUser("A");
+    for (const n of [3, 4, 5]) await checkin(a, d(n));
     expect(await getUserStreak(a, { today: TODAY })).toBe(0);
   });
 
@@ -99,8 +116,13 @@ describe("streak nhóm", () => {
       { id: b, joined: d(30) },
     ]);
     for (const n of [0, 1, 2, 3]) await checkin(a, d(n));
-    for (const n of [0, 1, 3]) await checkin(b, d(n)); // B bỏ d(2)
-    expect(await getGroupStreak(g, { today: TODAY })).toBe(2);
+    for (const n of [0, 1, 3]) await checkin(b, d(n)); // B bỏ d(2): freeze của nhóm giữ streak
+    expect(await getGroupStreak(g, { today: TODAY })).toBe(3);
+    // d(4) không ai học đủ → dừng; thêm một ngày bỏ nữa trong tuần thì không freeze được
+    await checkin(a, d(4));
+    await checkin(a, d(5));
+    await checkin(b, d(5));
+    expect(await getGroupStreak(g, { today: TODAY })).toBe(3);
   });
 
   it("hôm nay một người chưa học thì vẫn giữ streak tới hôm qua", async () => {
@@ -134,6 +156,35 @@ describe("streak nhóm", () => {
     const a = await makeUser("A");
     const g = await makeGroup([{ id: a, joined: d(5) }]);
     expect(await getGroupStreak(g, { today: TODAY })).toBe(0);
+  });
+});
+
+describe("countStreak (freeze mỗi tuần)", () => {
+  const T = "2026-12-16"; // thứ Tư
+  const from = (days: number[]) => {
+    const set = new Set(days.map((n) => add(T, -n)));
+    return (x: string) => set.has(x);
+  };
+
+  it("tuần tính từ thứ Hai", () => {
+    expect(weekStart("2026-12-13")).toBe("2026-12-07"); // CN thuộc tuần trước
+    expect(weekStart("2026-12-14")).toBe("2026-12-14");
+    expect(weekStart("2026-12-16")).toBe("2026-12-14");
+  });
+
+  it("mỗi tuần chỉ freeze một lần", () => {
+    // Bỏ thứ Ba 15/12 và thứ Sáu 11/12 (khác tuần) → cả hai được giữ
+    expect(countStreak(from([0, 2, 3, 4, 6, 7, 8]), T).streak).toBe(7);
+    // Bỏ thứ Ba 15/12 và thứ Hai 14/12 hôm trước → 2 ngày liền, không giữ được
+    expect(countStreak(from([0, 3, 4]), T).streak).toBe(1);
+    // Hai ngày bỏ lẻ cùng tuần 7–13/12: thứ Bảy 12 được giữ, tới thứ Năm 10 thì tuần đã hết freeze
+    const r = countStreak(from([0, 1, 2, 3, 5, 7, 8]), T);
+    expect(r.streak).toBe(5);
+    expect(r.frozen).toEqual(["2026-12-12"]);
+  });
+
+  it("không học ngày nào thì không có freeze", () => {
+    expect(countStreak(() => false, T)).toEqual({ streak: 0, frozen: [], freezeUsedThisWeek: false });
   });
 });
 

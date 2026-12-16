@@ -10,6 +10,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { SKILLS } from "../lib/skills";
@@ -27,6 +28,8 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  /** Ảnh đại diện tự chụp: đường dẫn trong UPLOAD_DIR (chỉ trả qua /api/avatars/[userId]) */
+  avatarPath: text("avatar_path"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -127,6 +130,11 @@ export const checkins = pgTable(
     skill: skillEnum("skill").notNull(),
     minutes: integer("minutes"),
     voicePath: text("voice_path"),
+    voiceSeconds: integer("voice_seconds"),
+    // Video ngắn (tuỳ chọn, ≤ 5 giây) thay cho ảnh tĩnh; photo_path vẫn là ảnh bìa do app cắt từ video.
+    // Video cũ quá VIDEO_RETENTION_DAYS bị xoá (đặt lại null), chỉ còn ảnh bìa.
+    videoPath: text("video_path"),
+    videoSeconds: integer("video_seconds"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -134,6 +142,9 @@ export const checkins = pgTable(
     index("checkins_created_idx").on(t.createdAt),
     check("checkins_caption_len", sql`char_length(${t.caption}) <= 40`),
     check("checkins_minutes_range", sql`${t.minutes} between 1 and 300`),
+    check("checkins_voice_seconds_range", sql`${t.voiceSeconds} between 1 and 60`),
+    check("checkins_video_seconds_range", sql`${t.videoSeconds} between 1 and 5`),
+    index("checkins_video_idx").on(t.createdAt).where(sql`${t.videoPath} is not null`),
   ],
 );
 
@@ -150,4 +161,76 @@ export const reactions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.checkinId, t.userId, t.emoji] })],
+);
+
+/**
+ * "Chọc" bạn chưa học hôm nay. Chỉ hiện trong app (không push): người nhận thấy khi mở app.
+ * Mỗi người chỉ chọc một người một lần mỗi ngày trong một nhóm.
+ */
+export const nudges = pgTable(
+  "nudges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    fromUserId: text("from_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    toUserId: text("to_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    studyDate: date("study_date").notNull().default(VN_TODAY),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("nudges_once_per_day").on(t.groupId, t.fromUserId, t.toUserId, t.studyDate),
+    index("nudges_to_date_idx").on(t.toUserId, t.studyDate),
+  ],
+);
+
+/** Bình luận công khai dưới một check-in: ai xem được check-in thì bình luận được. */
+export const comments = pgTable(
+  "comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    checkinId: uuid("checkin_id")
+      .notNull()
+      .references(() => checkins.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("comments_checkin_idx").on(t.checkinId, t.createdAt),
+    check("comments_body_len", sql`char_length(${t.body}) between 1 and 200`),
+  ],
+);
+
+/**
+ * Tin nhắn riêng giữa hai người chung nhóm ("trả lời riêng" một ảnh như Locket).
+ * checkinId: ảnh được trả lời (nếu có); ảnh bị xoá thì tin nhắn vẫn còn.
+ */
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fromUserId: text("from_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    toUserId: text("to_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    checkinId: uuid("checkin_id").references(() => checkins.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("messages_to_unread_idx").on(t.toUserId, t.readAt),
+    index("messages_pair_idx").on(t.fromUserId, t.toUserId, t.createdAt),
+    check("messages_body_len", sql`char_length(${t.body}) between 1 and 500`),
+  ],
 );
